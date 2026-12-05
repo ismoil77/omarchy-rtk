@@ -24,6 +24,7 @@ import glob
 import json
 import os
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -36,6 +37,14 @@ INPUT_CAP = 7500
 # The subcommand matters for these ("git status" and "git diff" are different filters).
 WITH_SUBCOMMAND = {"git", "glab", "gh", "pnpm", "npm", "bun", "docker", "cargo", "kubectl", "go", "uv"}
 TOP_COMMANDS = 6
+# Limits on what one run may collect and print. The widget keeps the whole
+# answer in the shell's memory, and the history is whatever rtk has logged.
+MAX_GROUPS = 2000        # (command, folder) pairs read for the lists, biggest savings first
+MAX_PROJECTS = 30        # project rows printed
+MAX_COPIES = 12          # worktrees/copies printed per project
+MAX_NAME = 120           # characters of a command or folder name
+MAX_OUTPUT = 256 * 1024  # bytes printed; a larger answer becomes an error
+DEADLINE = 20            # seconds one run may take
 # Columns of the "all time" chart: the last 30 days.
 ALL_DAYS = 30
 PERIODS = ("today", "week", "all")
@@ -380,12 +389,17 @@ def full(db, now, period, projects):
     start = period_start(now, period)
     since = utc(start) if start else ""
 
-    # One row per (command, folder): a long history shrinks to a few thousand rows.
+    sums = ("count(*) as n, coalesce(sum(input_tokens), 0) as input, coalesce(sum(output_tokens), 0) as output,"
+            " coalesce(sum(%s), 0) as saved, coalesce(sum(coalesce(exec_time_ms, 0)), 0) as ms,"
+            " coalesce(sum(saved_tokens < 0), 0) as worse from commands where timestamp >= ? and %s" % (SAVED, COUNTED))
+    # The headline is one row over everything, so it is exact however long the history is.
+    whole = db.execute("select " + sums, (since,)).fetchone()
+    # The lists are built from the (command, folder) pairs that saved most, at
+    # most MAX_GROUPS of them: memory and git lookups here do not grow with
+    # the history. Pairs past the limit are in the headline, not in the lists.
     rows = db.execute(
-        "select rtk_cmd, project_path, count(*) as n, sum(input_tokens) as input, sum(output_tokens) as output,"
-        " sum(%s) as saved, sum(coalesce(exec_time_ms, 0)) as ms, sum(saved_tokens < 0) as worse"
-        " from commands where timestamp >= ? and %s group by rtk_cmd, project_path" % (SAVED, COUNTED),
-        (since,)).fetchall()
+        "select rtk_cmd, project_path, " + sums + " group by rtk_cmd, project_path"
+        " order by saved desc, n desc limit %d" % MAX_GROUPS, (since,)).fetchall()
     oversized = db.execute(
         "select count(*) from commands where timestamp >= ? and not (%s)" % COUNTED, (since,)).fetchone()[0]
     decisions, version = hook_decisions(db, since)
@@ -396,19 +410,16 @@ def full(db, now, period, projects):
     placed = {path: projects.of(path) for path in paths}
 
     total = bucket()
+    add(total, whole)
     commands = {}
     by_project = {}
-    worse = 0
     for row in rows:
-        command = command_name(row["rtk_cmd"])
-        worse += row["worse"]
-
-        add(total, row)
+        command = command_name(row["rtk_cmd"])[:MAX_NAME]
         add(commands.setdefault(command, bucket()), row)
         if not row["project_path"]:
             continue  # counted above; a command with no folder is not a project
         key, name, copy, kind = placed[row["project_path"]]
-        p = by_project.setdefault(key, {"name": name, "kind": kind, "stats": bucket(), "copies": {}, "top": {}})
+        p = by_project.setdefault(key, {"name": name[:MAX_NAME], "kind": kind, "stats": bucket(), "copies": {}, "top": {}})
         add(p["stats"], row)
         add(p["copies"].setdefault(copy, bucket()), row)
         add(p["top"].setdefault(command, bucket()), row)
@@ -418,10 +429,11 @@ def full(db, now, period, projects):
     for key, p in by_project.items():
         item = finish(p["stats"])
         item.update(id=key, name=p["name"], kind=p["kind"],
-                    copies=ranked(p["copies"], None, name=lambda c: c, main=lambda c: c == ""),
+                    copies=ranked(p["copies"], MAX_COPIES, name=lambda c: c[:MAX_NAME], main=lambda c: c == ""),
                     top=ranked(p["top"], TOP_COMMANDS, cmd=lambda c: c))
         project_list.append(item)
     project_list.sort(key=lambda p: (p["saved"], p["commands"]), reverse=True)
+    project_list = project_list[:MAX_PROJECTS]
     # Same-named repos in different places are told apart by the folder above them.
     for p in project_list:
         if p["kind"] not in ("repo", "folder"):
@@ -444,7 +456,7 @@ def full(db, now, period, projects):
         "chart": slots,
         "chartNow": current,
         "hook": {"seen": rewritten + passed, "rewritten": rewritten, "passed": passed},
-        "worse": worse,
+        "worse": whole["worse"],
         "oversized": oversized,
         "projects": project_list,
         "top": ranked(commands, TOP_COMMANDS, cmd=lambda c: c),
@@ -556,11 +568,19 @@ def main(argv=None):
                         help="rtk history database (default: rtk's own location)")
     parser.add_argument("--cache", default=default_cache())
     args = parser.parse_args(argv)
+    # A hard stop for the whole run, SQLite and git included: the kernel ends
+    # the process, nothing in it has to cooperate. The widget shows a run that
+    # printed nothing as a failed one.
+    signal.alarm(DEADLINE)
     try:
         result = cached_bar(args.db, args.cache) if args.period == "bar" else summarize(args.db, args.cache, args.period)
     except Exception as e:  # the widget needs an answer it can show, never a traceback
         result = {"ok": False, "period": args.period, "todayOk": False, "error": "internal", "detail": repr(e)}
-    print(json.dumps(result, ensure_ascii=False))
+    text = json.dumps(result, ensure_ascii=False)
+    if len(text.encode()) > MAX_OUTPUT:
+        text = json.dumps({"ok": False, "period": args.period, "todayOk": False, "error": "internal", "detail": "answer too large"})
+    print(text)
+    signal.alarm(0)  # for a caller that goes on living (the tests)
 
 
 if __name__ == "__main__":

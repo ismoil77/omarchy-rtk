@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.3.1
+
+- One run of `stats.py` is bounded however long the history is. The lists are built from the 2000
+  (command, folder) pairs that saved most; at most 30 projects and 12 copies per project are
+  printed, names are cut at 120 characters, and an answer over 256 kB is replaced by an error. The
+  headline totals are counted over everything in one query and stay exact.
+- A run is ended after 20 seconds (an alarm that stops the process, SQLite and git included).
+
 ## 3.3.0
 
 - **First run in the widget.** With no history yet the popup says which step is missing: a link to

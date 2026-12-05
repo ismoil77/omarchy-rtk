@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -767,6 +768,68 @@ class Cli(Base):
         self.assertTrue(stats.data_home({}).endswith(os.path.join(".local", "share")))
         self.assertTrue(stats.cache_home({}).endswith(".cache"))
         self.assertTrue(stats.default_db().endswith(os.path.join("rtk", "history.db")))
+
+
+
+class Bounds(Base):
+    """What one run collects and prints does not grow with the history."""
+
+    def many(self, rows):
+        db = sqlite3.connect(self.db_path)
+        db.executemany("insert into commands (timestamp, original_cmd, rtk_cmd, input_tokens, output_tokens,"
+                       " saved_tokens, savings_pct, exec_time_ms, project_path) values (?,?,?,?,?,?,?,?,?)",
+                       [(rtk_stamp(self.now - timedelta(hours=1)), "orig", cmd, 1000, 400, saved, 0, 10, path)
+                        for cmd, path, saved in rows])
+        db.commit()
+        db.close()
+
+    def test_the_lists_are_capped_and_the_headline_stays_exact(self):
+        # 300 folders (more than MAX_PROJECTS), 5 distinct commands in each.
+        self.many([("rtk tool%d x" % c, "/nowhere/p%03d" % p, 600) for p in range(300) for c in range(5)])
+        with mock.patch.object(stats, "MAX_GROUPS", 400):
+            out = self.run_stats("all")
+        self.assertEqual(out["total"]["commands"], 1500)       # everything, not only what was listed
+        self.assertEqual(out["total"]["saved"], 1500 * 600)
+        self.assertEqual(len(out["projects"]), stats.MAX_PROJECTS)
+        self.assertLessEqual(len(out["top"]), stats.TOP_COMMANDS)
+        self.assertLessEqual(sum(p["commands"] for p in out["projects"]), 400)
+
+    def test_only_the_pairs_that_saved_most_are_read(self):
+        self.many([("rtk small%d" % i, "/nowhere/small%d" % i, 1) for i in range(50)] + [("rtk big", "/nowhere/big", 900)])
+        with mock.patch.object(stats, "MAX_GROUPS", 1):
+            out = self.run_stats("all")
+        self.assertEqual([p["name"] for p in out["projects"]], ["big"])
+        self.assertEqual(out["total"]["commands"], 51)
+
+    def test_copies_and_names_are_capped(self):
+        repo = self.repo("app")
+        for i in range(stats.MAX_COPIES + 5):
+            self.git(repo, "worktree", "add", "-q", os.path.join(self.dir, "wt%02d" % i), "-b", "b%02d" % i)
+        self.many([("rtk grep x", os.path.join(self.dir, "wt%02d" % i), 600) for i in range(stats.MAX_COPIES + 5)]
+                  + [("rtk " + "x" * 5000, "/nowhere/" + "y" * 200, 600)])
+        out = self.run_stats("all")
+        app = [p for p in out["projects"] if p["name"] == "app"][0]
+        self.assertEqual(len(app["copies"]), stats.MAX_COPIES)
+        self.assertTrue(all(len(c["cmd"]) <= stats.MAX_NAME for c in out["top"]))
+        self.assertTrue(all(len(p["name"]) <= stats.MAX_NAME for p in out["projects"]))
+
+    def test_an_answer_over_the_limit_is_replaced_by_an_error(self):
+        self.many([("rtk grep x", "/nowhere/p", 600)])
+        with mock.patch.object(stats, "MAX_OUTPUT", 100), mock.patch("sys.stdout", new_callable=io.StringIO) as printed:
+            stats.main(["--db", self.db_path, "--cache", self.cache_path, "all"])
+        answer = json.loads(printed.getvalue())
+        self.assertEqual((answer["ok"], answer["error"], answer["detail"]), (False, "internal", "answer too large"))
+        self.assertLess(len(printed.getvalue()), 200)
+
+    def test_a_run_that_takes_too_long_is_ended(self):
+        code = ("import sys, time; sys.path.insert(0, %r); import stats; stats.DEADLINE = 1;"
+                "stats.summarize = lambda *a, **k: time.sleep(30); stats.main(['--db', %r, '--cache', %r, 'all'])"
+                % (os.path.dirname(os.path.abspath(stats.__file__)), self.db_path, self.cache_path))
+        started = time.monotonic()
+        run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertEqual(run.returncode, -signal.SIGALRM)
+        self.assertEqual(run.stdout, "")
 
 
 if __name__ == "__main__":
