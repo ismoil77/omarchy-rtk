@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.3.2
+
+- The cache is link-safe. Its folder is opened itself (never through a link), must belong to the
+  user, and every file in it is reached by name relative to that open folder with `O_NOFOLLOW`:
+  the path cache, the bar cache, the lock and temp files. A link is replaced or left alone, never
+  followed, so nothing outside the cache can be read, overwritten or have its permissions changed.
+
 ## 3.3.1
 
 - One run of `stats.py` is bounded however long the history is. The lists are built from the 2000

@@ -832,5 +832,63 @@ class Bounds(Base):
         self.assertEqual(run.stdout, "")
 
 
+
+class Links(Base):
+    """Nothing outside the cache folder is read, written or chmod-ed through a link."""
+
+    def outside(self):
+        target = os.path.join(self.dir, "outside")
+        os.makedirs(target)
+        os.chmod(target, 0o755)
+        victim = os.path.join(target, "victim")
+        with open(victim, "w") as f:
+            f.write("precious")
+        os.chmod(victim, 0o644)
+        return target, victim
+
+    def untouched(self, target, victim):
+        with open(victim) as f:
+            self.assertEqual(f.read(), "precious")
+        self.assertEqual(os.stat(victim).st_mode & 0o777, 0o644)
+        self.assertEqual(os.stat(target).st_mode & 0o777, 0o755)
+        self.assertEqual(os.listdir(target), ["victim"])
+
+    def bar(self):
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as printed:
+            stats.main(["--db", self.db_path, "--cache", self.cache_path, "bar"])
+        return json.loads(printed.getvalue())
+
+    def test_a_cache_folder_that_is_a_link_is_never_used(self):
+        target, victim = self.outside()
+        os.symlink(target, os.path.dirname(self.cache_path))
+        self.add(self.now - timedelta(hours=1), path=self.repo("app"))
+        self.assertTrue(self.run_stats("all")["ok"])   # the numbers still come, the cache is skipped
+        self.assertTrue(self.bar()["ok"])
+        self.untouched(target, victim)
+
+    def test_files_that_are_links_are_replaced_or_left_never_followed(self):
+        target, victim = self.outside()
+        folder = os.path.dirname(self.cache_path)
+        os.makedirs(folder)
+        name = os.path.basename(self.cache_path)
+        for link in (name, "%s.%d.tmp" % (name, os.getpid()), name + ".999.tmp", "bar-v1.json", "bar-v1.json.%d.tmp" % os.getpid()):
+            os.symlink(victim, os.path.join(folder, link))
+        self.add(self.now - timedelta(hours=1), path=self.repo("app"))
+        self.assertTrue(self.run_stats("all")["ok"])
+        self.assertTrue(self.bar()["ok"])
+        for written in (name, "bar-v1.json"):
+            self.assertFalse(os.path.islink(os.path.join(folder, written)), written)
+            self.assertEqual(os.stat(os.path.join(folder, written)).st_mode & 0o777, 0o600)
+        self.untouched(target, victim)
+
+    def test_a_lock_that_is_a_link_is_not_opened(self):
+        target, victim = self.outside()
+        folder = os.path.dirname(self.cache_path)
+        os.makedirs(folder)
+        os.symlink(victim, os.path.join(folder, "bar.lock"))
+        self.assertTrue(self.bar()["ok"])
+        self.untouched(target, victim)
+
+
 if __name__ == "__main__":
     unittest.main()

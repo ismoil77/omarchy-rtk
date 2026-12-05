@@ -19,13 +19,14 @@ worktrees and copies of one repo are a single row with the copies listed
 inside.
 """
 import argparse
+import contextlib
 import fcntl
-import glob
 import json
 import os
 import shutil
 import signal
 import sqlite3
+import stat
 import subprocess
 import sys
 import time
@@ -135,16 +136,80 @@ KINDS = ("repo", "folder", "tmp", "home")
 RECHECK_SECONDS = 24 * 3600
 
 
+@contextlib.contextmanager
+def private_dir(folder, create=True):
+    """An open handle on the cache folder, for every file operation inside it.
+
+    The folder is opened itself, never through a link (O_NOFOLLOW), must belong
+    to this user, and is made owner-only through the handle. Files are then
+    reached by name relative to the handle (see open_in): whatever a path could
+    be swapped for, nothing outside this one folder is read, written or has its
+    permissions changed. OSError when the folder is a link or not ours."""
+    if create:
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.getuid():
+            raise PermissionError("%s belongs to someone else" % folder)
+        os.fchmod(fd, 0o700)
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def open_in(folder, name, flags):
+    """Open a regular file inside `folder` (a private_dir handle), owner-only.
+    A link, a pipe or a folder under that name is refused, not followed."""
+    fd = os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=folder)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("%s is not a regular file" % name)
+        os.fchmod(fd, 0o600)
+    except OSError:
+        os.close(fd)
+        raise
+    return fd
+
+
+def read_private(path):
+    with private_dir(os.path.dirname(path), create=False) as folder:
+        with os.fdopen(open_in(folder, os.path.basename(path), os.O_RDONLY)) as f:
+            return json.load(f)
+
+
+def write_private(path, data):
+    """Write JSON atomically into a file only the owner can read."""
+    name = os.path.basename(path)
+    # Two bar instances (one per monitor) may save at the same time.
+    tmp = "%s.%d.tmp" % (name, os.getpid())
+    with private_dir(os.path.dirname(path)) as folder:
+        try:
+            os.unlink(tmp, dir_fd=folder)  # a leftover, or a link put there: removed itself, never written through
+        except FileNotFoundError:
+            pass
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=folder)
+        with os.fdopen(fd, "w") as f:
+            os.fchmod(fd, 0o600)
+            json.dump(data, f, ensure_ascii=False)
+        # rename replaces a link standing at the name, it does not write through it.
+        os.replace(tmp, name, src_dir_fd=folder, dst_dir_fd=folder)
+
+
 def tighten_cache(cache_path):
     """Owner-only cache folder, cache file and leftover temp files, also what an
     older version left open. Runs on every call, the bar's included: a bar that
     never opens its popup never saves, so this cannot wait for save()."""
-    leftovers = glob.glob(glob.escape(cache_path) + ".*.tmp")
-    for path, mode in [(os.path.dirname(cache_path), 0o700), (cache_path, 0o600)] + [(t, 0o600) for t in leftovers]:
-        try:
-            os.chmod(path, mode)
-        except OSError:
-            pass
+    name = os.path.basename(cache_path)
+    try:
+        with private_dir(os.path.dirname(cache_path), create=False) as folder:
+            for found in os.listdir(folder):
+                if found == name or (found.startswith(name + ".") and found.endswith(".tmp")):
+                    try:
+                        os.close(open_in(folder, found, os.O_RDONLY))
+                    except OSError:
+                        pass  # a link or a folder: left alone
+    except OSError:
+        pass
 
 
 class Projects:
@@ -171,8 +236,7 @@ class Projects:
 
     def _load(self):
         try:
-            with open(self.cache_path) as f:
-                data = json.load(f)
+            data = read_private(self.cache_path)
         except (OSError, ValueError):
             return {}
         if not isinstance(data, dict):
@@ -197,16 +261,7 @@ class Projects:
         try:
             # The cache holds private project and worktree paths: owner-only,
             # whatever the umask and whatever an older version left behind.
-            folder = os.path.dirname(self.cache_path)
-            os.makedirs(folder, mode=0o700, exist_ok=True)
-            os.chmod(folder, 0o700)
-            # Two bar instances (one per monitor) may save at the same time.
-            tmp = "%s.%d.tmp" % (self.cache_path, os.getpid())
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            os.fchmod(fd, 0o600)  # a stale tmp from an older run keeps its old mode otherwise
-            with os.fdopen(fd, "w") as f:
-                json.dump(self.cache, f, ensure_ascii=False)
-            os.replace(tmp, self.cache_path)
+            write_private(self.cache_path, self.cache)
         except OSError:
             pass
 
@@ -525,8 +580,8 @@ def cached_bar(db_path, cache_path):
     # Both bars ask in the same instant: the lock makes the second one wait and
     # find the first one's answer.
     try:
-        os.makedirs(folder, mode=0o700, exist_ok=True)
-        lock = os.open(os.path.join(folder, "bar.lock"), os.O_WRONLY | os.O_CREAT, 0o600)
+        with private_dir(folder) as handle:
+            lock = open_in(handle, "bar.lock", os.O_WRONLY | os.O_CREAT)
     except OSError:
         return summarize(db_path, cache_path, "bar")
     try:
@@ -539,8 +594,7 @@ def cached_bar(db_path, cache_path):
 def _cached_bar(db_path, cache_path, path):
     key = bar_key(db_path)
     try:
-        with open(path) as f:
-            saved = json.load(f)
+        saved = read_private(path)
         if saved.get("key") == key and isinstance(saved.get("result"), dict):
             return saved["result"]
     except (OSError, ValueError):
@@ -548,13 +602,7 @@ def _cached_bar(db_path, cache_path, path):
     result = summarize(db_path, cache_path, "bar")
     if result.get("ok"):
         try:
-            os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-            tmp = "%s.%d.tmp" % (path, os.getpid())
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            os.fchmod(fd, 0o600)
-            with os.fdopen(fd, "w") as f:
-                json.dump({"key": key, "result": result}, f)
-            os.replace(tmp, path)
+            write_private(path, {"key": key, "result": result})
         except OSError:
             pass
     return result
