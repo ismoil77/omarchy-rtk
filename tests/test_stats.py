@@ -881,6 +881,24 @@ class Links(Base):
             self.assertEqual(os.stat(os.path.join(folder, written)).st_mode & 0o777, 0o600)
         self.untouched(target, victim)
 
+    def test_hard_linked_cache_files_keep_their_permissions(self):
+        target, victim = self.outside()
+        folder = os.path.dirname(self.cache_path)
+        os.makedirs(folder)
+        name = os.path.basename(self.cache_path)
+        for link in (name, name + ".999.tmp", "bar-v1.json"):
+            os.link(victim, os.path.join(folder, link))
+        self.add(self.now - timedelta(hours=1), path=self.repo("app"))
+        self.assertTrue(self.run_stats("all")["ok"])
+        self.assertTrue(self.bar()["ok"])
+        for written in (name, "bar-v1.json"):   # replaced by a new private file, not chmodded
+            self.assertEqual(os.stat(os.path.join(folder, written)).st_nlink, 1, written)
+            self.assertEqual(os.stat(os.path.join(folder, written)).st_mode & 0o777, 0o600)
+        os.unlink(os.path.join(folder, "bar.lock"))
+        os.link(victim, os.path.join(folder, "bar.lock"))
+        self.assertTrue(self.bar()["ok"])                # a hard-linked lock is not used
+        self.untouched(target, victim)
+
     def test_a_lock_that_is_a_link_is_not_opened(self):
         target, victim = self.outside()
         folder = os.path.dirname(self.cache_path)

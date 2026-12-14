@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.3.3
+
+- Permissions are changed only on the cache's own files: a regular file owned by the user with a
+  single hard link. A file that is hard-linked elsewhere (its mode is shared with that other name)
+  or belongs to someone else is refused, not read and not chmodded; saving replaces such a name
+  with a new private file, and a hard-linked lock is not used.
+
 ## 3.3.2
 
 - The cache is link-safe. Its folder is opened itself (never through a link), must belong to the
