@@ -246,6 +246,13 @@ Panel {
     font.pixelSize: button.fontSize
     text: button.labelText
   }
+  // The widest figure the bar can show: the slot (and the popup under it) keeps its width.
+  TextMetrics {
+    id: barSampleMetrics
+    font.family: button.fontFamily
+    font.pixelSize: button.fontSize
+    text: Model.tokens(root.cfg, 999900)
+  }
 
   BarIconButton {
     id: button
@@ -254,7 +261,7 @@ Panel {
     // Omarchy 4.5: `text` is a single icon glyph; the number goes in `labelText`.
     text: root.icon
     labelText: root.vertical ? "" : Model.barLabel(root.cfg, root.today, root.todayOk)
-    slotSize: root.vertical ? Style.bar.iconSlot : Math.ceil(button.canvasSize + barLabelMetrics.width + Style.space(4)) + Style.space(14)
+    slotSize: root.vertical ? Style.bar.iconSlot : Math.ceil(button.canvasSize + Math.max(barLabelMetrics.width, barSampleMetrics.width) + Style.space(4)) + Style.space(14)
     tooltipText: root.opened ? "" : Model.tooltip(root.cfg, root.today, root.todayOk)
     onPressed: function(b) {
       if (b === Qt.RightButton) root.refresh()
@@ -270,7 +277,7 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Math.round(Style.space(380) * skin.textScale))
+    contentWidth: panel.fittedContentWidth(skin.popupWidth)
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight + skin.bottomPad)
 
     // Built the first time the popup opens, not at shell start on every monitor.
@@ -295,6 +302,9 @@ Panel {
         }
 
         // A long project list or large text can outgrow the screen: it scrolls.
+        // Soft edges instead of a hard cut while there is more to scroll.
+        Kit.ScrollFade { z: 1; anchors.fill: scroller; flick: scroller }
+
         Flickable {
           id: scroller
           // Reopen at the top, not where it was scrolled to last time.
@@ -320,6 +330,7 @@ Panel {
               glyph: root.icon
               name: root.tr("title") + " · " + Model.periodLabel(root.cfg, root.period)
               value: root.stats.ok ? Model.tokens(root.cfg, root.stats.total.saved) : "—"
+              sayBeside: true
               say: root.stats.ok ? root.tr("savedSay", { pct: Model.pct(root.stats.total.pct) }) : Model.subtitle(root.cfg, root.stats)
               chip: root.stats.ok ? Model.commands(root.cfg, root.stats.total.commands) : ""
               tone: skin.accentFill
@@ -354,9 +365,8 @@ Panel {
             }
 
             // ---------- Period picker ----------
-            Row {
+            Kit.ActionRow {
               width: parent.width
-              spacing: Style.space(4)
 
               Repeater {
                 model: Model.PERIODS
@@ -366,7 +376,6 @@ Panel {
                   required property int index
                   look: skin
                   compact: true
-                  width: (parent.width - parent.spacing * 2) / 3
                   text: Model.periodLabel(root.cfg, modelData)
                   selected: root.period === modelData
                   onClicked: root.setPeriod(modelData)
@@ -456,7 +465,8 @@ Panel {
                   required property var modelData
                   width: projectList.width - projectList.padding * 2
                   look: skin
-                  name: Model.projectName(root.cfg, modelData) + (modelData.copies.length > 1 ? "  · " + Model.copies(root.cfg, modelData.copies.length) : "")
+                  name: Model.projectName(root.cfg, modelData)
+                  note: modelData.copies.length > 1 ? Model.copies(root.cfg, modelData.copies.length) : ""
                   cells: ["×" + modelData.commands, Model.tokens(root.cfg, modelData.saved), Model.pct(modelData.pct)]
                   cellWidths: root.tableWidths
                   dimCells: [true, false, true]
