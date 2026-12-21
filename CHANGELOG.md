@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.4.0 — nothing jumps
+
+- "Saved, 31% of the tokens" sits beside the big figure instead of under it.
+- A picked project no longer turns bold, so its name does not widen and the list does not jump;
+  the number of copies is a quiet note after the name.
+- The period picker is one row of equal buttons.
+- The bar keeps the width of its widest figure, so the popup under it does not move when the
+  number gains a digit.
+- The popup is the family's width (420) and its scrolled edges fade softly; kit 2.3.0.
+
 ## 3.3.3
 
 - Permissions are changed only on the cache's own files: a regular file owned by the user with a
