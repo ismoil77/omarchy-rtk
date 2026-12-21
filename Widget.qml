@@ -264,9 +264,12 @@ Panel {
     }
   }
 
+  // The popup keeps the place it opened at while the bar changes under it.
+  Kit.PopupAnchor { id: popupAnchor; target: button; open: root.opened }
+
   KeyboardPanel {
     id: panel
-    anchorItem: button
+    anchorItem: popupAnchor
     owner: root
     bar: root.bar
     open: root.opened
