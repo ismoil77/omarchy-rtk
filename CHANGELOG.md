@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.4.2
+
+- The bar is as wide as its text again: the room kept for the widest figure left a gap.
+
 ## 3.4.1
 
 - Omarchy 4.6: the bar button adds the label's width itself again, so the widget is no longer
