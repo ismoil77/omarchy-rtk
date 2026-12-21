@@ -28,15 +28,17 @@ Item {
 
   Rectangle {
     id: mark
-    // Even, so the glyph's centre falls on a whole pixel.
-    width: 2 * Math.round(header.look.hero * 1.75 / 2)
+    // As tall as the NAME and the figure together, so the mark and the text
+    // read as one block; even, so the glyph's centre falls on a whole pixel.
+    readonly property real block: nameText.implicitHeight + labels.spacing + (valueRow.visible ? valueRow.height : 0)
+    width: 2 * Math.round(Math.max(header.look.hero * 1.75, block) / 2)
     height: width
     radius: Math.round(width * 0.27)
     color: Util.alpha(header.tone, 0.15)
     border.width: 1.5
     border.color: Util.alpha(header.tone, 0.45)
     anchors.left: parent.left
-    anchors.verticalCenter: parent.verticalCenter
+    anchors.top: labels.top
 
     Behavior on color { ColorAnimation { duration: header.look.fade } }
 
@@ -45,7 +47,7 @@ Item {
       text: header.glyph
       color: header.toneText
       fontFamily: header.look.fontFamily
-      pixelSize: 2 * Math.round(header.look.hero / 2)
+      pixelSize: 2 * Math.round(mark.width * 0.52 / 2)
     }
   }
 
@@ -54,7 +56,7 @@ Item {
     anchors.left: mark.right
     anchors.leftMargin: Style.space(12)
     anchors.right: parent.right
-    anchors.verticalCenter: parent.verticalCenter
+    anchors.top: parent.top
     spacing: Style.space(1)
 
     // The chip sits beside the name and the figure only: the sentence below
@@ -62,6 +64,7 @@ Item {
     readonly property real besideChip: width - (chipItem.visible ? chipItem.width + Style.space(8) : 0)
 
     Text {
+      id: nameText
       width: parent.besideChip
       textFormat: Text.PlainText
       text: header.name.toUpperCase()
@@ -74,6 +77,7 @@ Item {
     }
 
     Item {
+      id: valueRow
       visible: header.value !== ""
       width: parent.width
       height: valueText.height
