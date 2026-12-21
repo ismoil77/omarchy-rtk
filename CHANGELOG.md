@@ -2,7 +2,7 @@
 
 ## 3.4.3
 
-- The header icon is as tall as the name and the big figure together, one block with them; kit 2.3.1.
+- The header icon is as tall as the name and the big figure together, one block with them; kit 2.4.0 (checked with check-style.sh).
 
 ## 3.4.2
 
