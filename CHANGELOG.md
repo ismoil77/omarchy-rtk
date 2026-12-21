@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.4.1
+
+- Omarchy 4.6: the bar button adds the label's width itself again, so the widget is no longer
+  twice as wide; the steady width now pads only up to the widest figure.
+
 ## 3.4.0 — nothing jumps
 
 - "Saved, 31% of the tokens" sits beside the big figure instead of under it.
