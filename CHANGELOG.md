@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.4.6
+
+- Kit 2.7.1: two lines beside the big figure no longer run under the chip.
+
 ## 3.4.5
 
 - Kit 2.7.0: no third line in the header. "saved, 14% of the tokens" stands beside the big figure, not on a third line.

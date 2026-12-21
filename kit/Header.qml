@@ -24,6 +24,8 @@ Item {
   // still beside the figure, when it fits on one line.
   property string aside: ""
   readonly property bool sayIsBeside: valueRow.visible && valueRow.fits
+  // Where the words beside the figure start, from the header's top (for tests).
+  readonly property real besideTop: labels.y + valueRow.y + beside.y
   property string chip: ""
   property alias trailing: trailingRow.data
   readonly property real trailingRoom: trailingRow.children.length > 0 ? trailingRow.implicitWidth + Style.space(10) : 0
@@ -94,11 +96,17 @@ Item {
       // below only when it would not fit there in two lines (one under an aside),
       // with two characters to spare so a figure growing by one does not flip it.
       readonly property real besideX: valueText.contentWidth + Style.space(12)
-      readonly property real besideWidth: Math.max(0, width - besideX - header.trailingRoom)
+      // One line of words sits on the baseline, below the chip, and may run under it.
+      // Two lines (a wrapped sentence, or an aside over it) would rise to the chip's
+      // height: they start just below the chip instead.
+      readonly property real fullWidth: Math.max(0, width - besideX - header.trailingRoom)
+      readonly property real chipClear: stacked && chipItem.visible ? chipItem.height - nameText.height - labels.spacing + Style.space(2) : 0
+      readonly property bool oneLine: header.aside === "" && sayFull.lineCount === 1
+      readonly property bool stacked: fits && (header.aside !== "" || !oneLine)
+      readonly property real besideWidth: fullWidth
       readonly property int sayLines: header.aside !== "" ? 1 : 2
       readonly property bool fits: header.sayBeside && header.say !== ""
-          && besideWidth > header.look.small * 6
-          && sayProbe.lineCount > 0 && sayProbe.lineCount <= sayLines
+          && (oneLine || fullWidth > header.look.small * 6 && sayProbe.lineCount > 0 && sayProbe.lineCount <= sayLines)
 
       Text {
         id: valueText
@@ -124,7 +132,18 @@ Item {
       Text {
         id: sayProbe
         visible: false
-        width: Math.max(1, valueRow.besideWidth - header.look.small * 2)
+        width: Math.max(1, valueRow.fullWidth - header.look.small * 2)
+        textFormat: Text.PlainText
+        text: header.say
+        font.family: header.look.fontFamily
+        font.pixelSize: header.look.small
+        wrapMode: Text.WordWrap
+      }
+
+      Text {
+        id: sayFull
+        visible: false
+        width: Math.max(1, valueRow.fullWidth - header.look.small * 2)
         textFormat: Text.PlainText
         text: header.say
         font.family: header.look.fontFamily
@@ -143,7 +162,7 @@ Item {
         x: valueRow.besideX
         width: valueRow.besideWidth
         // The last line's baseline on the figure's baseline; never above the row.
-        y: Math.max(0, valueText.baselineOffset - (height - (valueRow.fits ? sayMetrics.descent : asideMetrics.descent)))
+        y: Math.max(valueRow.chipClear, valueText.baselineOffset - (height - (valueRow.fits ? sayMetrics.descent : asideMetrics.descent)))
         spacing: 0
 
         Text {
