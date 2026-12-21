@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.4.5
+
+- Kit 2.7.0: no third line in the header. "saved, 14% of the tokens" stands beside the big figure, not on a third line.
+
 ## 3.4.4
 
 - The open popup keeps its place when a label on the bar (this widget's or a neighbour's) changes

@@ -327,7 +327,6 @@ Panel {
               glyph: root.icon
               name: root.tr("title") + " · " + Model.periodLabel(root.cfg, root.period)
               value: root.stats.ok ? Model.tokens(root.cfg, root.stats.total.saved) : "—"
-              sayBeside: true
               say: root.stats.ok ? root.tr("savedSay", { pct: Model.pct(root.stats.total.pct) }) : Model.subtitle(root.cfg, root.stats)
               chip: root.stats.ok ? Model.commands(root.cfg, root.stats.total.commands) : ""
               tone: skin.accentFill
