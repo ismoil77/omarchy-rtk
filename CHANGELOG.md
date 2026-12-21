@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.4.8
+
+- Kit 2.8.0.
+
 ## 3.4.7
 
 - Kit 2.7.3: no binding loop in the header.
