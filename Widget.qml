@@ -246,13 +246,6 @@ Panel {
     font.pixelSize: button.fontSize
     text: button.labelText
   }
-  // The widest figure the bar can show: the slot (and the popup under it) keeps its width.
-  TextMetrics {
-    id: barSampleMetrics
-    font.family: button.fontFamily
-    font.pixelSize: button.fontSize
-    text: Model.tokens(root.cfg, 999900)
-  }
 
   BarIconButton {
     id: button
@@ -261,9 +254,8 @@ Panel {
     // Omarchy 4.5: `text` is a single icon glyph; the number goes in `labelText`.
     text: root.icon
     labelText: root.vertical ? "" : Model.barLabel(root.cfg, root.today, root.todayOk)
-    // Omarchy 4.6 BarIconButton adds the label's width itself (fixedWidth = slotSize + labelExtent);
-    // the gap to the widest figure is added here, so the slot keeps one width as the number grows.
-    slotSize: Style.bar.iconSlot + (root.vertical ? 0 : Math.max(0, Math.ceil(barSampleMetrics.width - barLabelMetrics.width)))
+    // Omarchy 4.6 BarIconButton adds the label's width itself (fixedWidth = slotSize + labelExtent).
+    slotSize: Style.bar.iconSlot
     tooltipText: root.opened ? "" : Model.tooltip(root.cfg, root.today, root.todayOk)
     onPressed: function(b) {
       if (b === Qt.RightButton) root.refresh()
