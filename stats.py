@@ -23,6 +23,8 @@ import contextlib
 import fcntl
 import json
 import os
+import re
+import shlex
 import shutil
 import signal
 import sqlite3
@@ -38,6 +40,7 @@ INPUT_CAP = 7500
 # The subcommand matters for these ("git status" and "git diff" are different filters).
 WITH_SUBCOMMAND = {"git", "glab", "gh", "pnpm", "npm", "bun", "docker", "cargo", "kubectl", "go", "uv"}
 TOP_COMMANDS = 6
+PAST_COMMANDS = 5        # commands rtk does not know, printed by name
 # Limits on what one run may collect and print. The widget keeps the whole
 # answer in the shell's memory, and the history is whatever rtk has logged.
 MAX_GROUPS = 2000        # (command, folder) pairs read for the lists, biggest savings first
@@ -367,6 +370,67 @@ def command_name(rtk_cmd):
     return words[0]
 
 
+# Words before the command itself, and shell words with nothing for rtk to cut.
+BEFORE_COMMAND = {"if", "then", "else", "elif", "while", "until", "do", "!", "{", "time", "exec", "command", "env", "nohup"}
+NOT_A_COMMAND = {"cd", "pushd", "popd", "export", "unset", "set", "source", ".", "for", "case", "fi", "done", "esac",
+                 "}", "true", "false", ":", "echo", "printf", "sleep", "wait", "test", "[", "[[", "exit", "read", "mkdir", "rtk"}
+PLAIN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]*")
+
+
+def raw_name(raw):
+    """The program a Bash call runs ("cd app && python3 x.py | head" ->
+    "python3"), or None. Only a name ever leaves this function: arguments and
+    variables of a raw command may hold paths and secrets."""
+    lexer = shlex.shlex(raw, posix=True, punctuation_chars=";&|()<>\n")
+    lexer.whitespace, lexer.commenters, lexer.whitespace_split = " \t\r", "", True
+    name, looking, skip = None, True, False
+    try:
+        for word in lexer:
+            if set(word) <= set(";&|()\n"):
+                if name:
+                    return name
+                looking, skip = True, False
+            elif set(word) <= set("<>&"):
+                skip = True      # the next word is a file
+            elif skip:
+                skip = False
+            elif name:
+                plain = PLAIN_NAME.fullmatch(word)
+                return name + " " + word if plain else name
+            elif looking:
+                if word in BEFORE_COMMAND or re.match(r"[A-Za-z_][A-Za-z0-9_]*\+?=", word):
+                    continue
+                looking = False
+                word = word.rsplit("/", 1)[-1]
+                if word not in NOT_A_COMMAND and PLAIN_NAME.fullmatch(word):
+                    name = word
+                    if name not in WITH_SUBCOMMAND:
+                        return name
+    except ValueError:
+        pass                     # an open quote: a cut or odd command
+    return name
+
+
+def past_commands(db, since):
+    """What the hook left alone because rtk has no filter for it: [{cmd,
+    commands}], most frequent first. [] when rtk changed the log's layout."""
+    try:
+        rows = db.execute(
+            "select substr(raw_cmd, 1, 2000), count(*) from hook_decisions where timestamp >= ? and decision = 'defer'"
+            " group by 1 order by 2 desc, max(id) desc limit %d" % MAX_GROUPS, (since,)).fetchall()
+    except sqlite3.OperationalError as e:
+        if error_code(e) != "schema":
+            raise
+        return []
+    names = {}
+    for raw, n in rows:
+        name = raw_name(str(raw or ""))
+        if name:
+            names[name[:MAX_NAME]] = names.get(name[:MAX_NAME], 0) + n
+    top = sorted(names.items(), key=lambda kv: (-kv[1], kv[0]))[:PAST_COMMANDS]
+    return [{"cmd": name, "commands": n} for name, n in top]
+
+
 def bucket():
     return {"commands": 0, "input": 0, "output": 0, "saved": 0, "ms": 0}
 
@@ -519,6 +583,7 @@ def full(db, now, period, projects):
         "worse": whole["worse"],
         "oversized": oversized,
         "projects": project_list,
+        "past": past_commands(db, since),
         "top": ranked(commands, TOP_COMMANDS, cmd=lambda c: c),
     }
 

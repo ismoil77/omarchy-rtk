@@ -90,10 +90,10 @@ class Base(unittest.TestCase):
         db.commit()
         db.close()
 
-    def hook(self, when, decision, version="1.0.0"):
+    def hook(self, when, decision, version="1.0.0", raw="cmd"):
         db = sqlite3.connect(self.db_path)
         db.execute("insert into hook_decisions (timestamp, session_id, tool_use_id, raw_cmd, decision, rtk_version)"
-                   " values (?,?,?,?,?,?)", (rtk_stamp(when), "s", "t", "cmd", decision, version))
+                   " values (?,?,?,?,?,?)", (rtk_stamp(when), "s", "t", raw, decision, version))
         db.commit()
         db.close()
 
@@ -196,6 +196,39 @@ class Periods(Base):
         r = self.run_stats("today")
         self.assertEqual(r["hook"], {"seen": 5, "rewritten": 2, "passed": 3})
         self.assertEqual(self.run_stats("all")["hook"]["seen"], 6)
+
+    def test_the_program_in_a_raw_command(self):
+        for raw, name in {
+            "python3 x.py": "python3",
+            "cd /home/me/app && FOO='a b' /usr/bin/python3 x.py | head": "python3",
+            "TOKEN='x secretword y' curl https://e.com": "curl",
+            "git -C /p status": "git",
+            "npm run build 2>&1 | tail": "npm run",
+            "git": "git",
+            "echo start; sed -n 1p f": "sed",
+            "cd a\nphp artisan": "php",
+            "for f in *; do node $f; done": "node",
+            "python3 - <<'E'\nprint('it\\'s')\nE": "python3",
+            "> out.txt jq . a": "jq",
+            "$HOME/bin/x": "x",
+            "cd /secret/place": None,
+            "\"open quote": None,
+            "$(cat key)": "cat",
+            "": None,
+        }.items():
+            self.assertEqual(stats.raw_name(raw), name, raw)
+
+    def test_past_commands_are_the_ones_rtk_does_not_know(self):
+        day = local(2026, 10, 26, 9)
+        for raw in ("python3 a.py --key s3cret", "cd x && python3 b.py", "sed -n 1p f", "cd x"):
+            self.hook(day, "defer", raw=raw)
+        self.hook(day, "allow", raw="ls")
+        self.hook(day, "deny", raw="node x")
+        self.hook(local(2026, 10, 20, 9), "defer", raw="jq . a")
+        r = self.run_stats("today")
+        self.assertEqual(r["past"], [{"cmd": "python3", "commands": 2}, {"cmd": "sed", "commands": 1}])
+        self.assertNotIn("s3cret", json.dumps(r))
+        self.assertEqual(len(self.run_stats("all")["past"]), 3)
 
     def test_version_is_the_latest_hook_call(self):
         self.hook(local(2026, 10, 25, 9), "allow", "0.51.0")

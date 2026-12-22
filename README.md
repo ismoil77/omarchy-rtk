@@ -23,15 +23,18 @@ floating terminal.
   days). Hover a column or press `←`/`→` to read it. The current hour or day is lit.
 - **Totals** for the period — the same ones `rtk gain` prints: rows whose raw output was over ~30k
   characters (Claude Code's Bash cap) are left out, and a row where rtk printed *more* than the raw
-  command counts as zero saved, not as a loss. Both kinds are counted in their own lines.
+  command counts as zero saved, not as a loss. Both kinds are counted in their own lines, under **Details**.
 - **Reached the model / without rtk** — the strip under the chart; its accent part is what rtk cut.
 - **Hook rewrote** — of all Bash calls the Claude Code hook saw, how many became `rtk …`.
+- **One list at a time**: Projects, Commands or Past rtk, picked with the three buttons above it or `l`.
 - **Projects**, grouped by git repository, so worktrees and copies of one repo are a single row.
   Click a row for its copies and its own top commands; click again to go back.
 - **Top commands** by tokens saved. `git status` and `git diff` are separate rows.
+- **Went past rtk**: the programs the hook left alone because rtk has no filter for them, most
+  frequent first. Only the program's name is read out of a command, never its arguments.
 
 Keys: `Esc` close · `1` `2` `3` today / 7 days / all time · `p` next period · `←` `→` step through
-the chart · `↑` `↓` pick a project · `m` more projects · `r` refresh · `Enter` full report · `Tab` next panel.
+the chart · `↑` `↓` pick a project · `l` next list · `m` more projects · `r` refresh · `Enter` full report · `Tab` next panel.
 
 ## Install
 
@@ -39,13 +42,18 @@ the chart · `↑` `↓` pick a project · `m` more projects · `r` refresh · `
 omarchy plugin add https://github.com/ismoil77/omarchy-rtk --enable
 ```
 
-Remove it with `omarchy plugin remove ismoil.rtk`; the cache folder `~/.cache/ismoil-rtk/` can then be deleted.
-
 That one command is the whole installation: the widget needs no setup, no service and no root.
 It shows numbers as soon as [rtk](https://github.com/rtk-ai/rtk) has a history on this machine (the
 widget only reads rtk's database, it does not run or configure rtk). Until then the popup says so and
 tells you the next step: a link to rtk's install guide when rtk is missing, or a command to try when
 it has not run yet. Python 3.9+ is the only other dependency.
+
+## Remove
+
+```bash
+omarchy plugin remove ismoil.rtk
+rm -rf ~/.cache/ismoil-rtk      # cached numbers, optional
+```
 
 ## Settings
 

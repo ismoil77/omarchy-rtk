@@ -225,3 +225,9 @@ test("day slots are read as local dates, not UTC", () => {
   assert.equal(d.getDate(), 1)
   assert.equal(d.getMonth(), 0)
 })
+
+test("a list with nothing in it is not offered", () => {
+  assert.deepEqual([...M.lists({})], ["projects"])
+  assert.deepEqual([...M.lists({ top: [{ cmd: "git log" }], past: [] })], ["projects", "commands"])
+  assert.deepEqual([...M.lists({ top: [{ cmd: "git log" }], past: [{ cmd: "jq" }] })], ["projects", "commands", "past"])
+})
