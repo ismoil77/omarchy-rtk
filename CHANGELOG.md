@@ -3,6 +3,8 @@
 ## 3.5.0
 
 - "Went past rtk": which programs the hook left alone because rtk has no filter for them, most frequent first. Names only, no arguments.
+- One list at a time (Projects, Commands, Past rtk) instead of three under each other: the popup is about a third shorter. `l` switches them.
+- Average time, longer output and uncounted output moved under Details.
 
 ## 3.4.10
 

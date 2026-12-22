@@ -53,6 +53,18 @@ Panel {
   property string selected: ""
   property bool allProjects: false
   property bool allCopies: false
+  // Which list the popup shows: "projects" | "commands" | "past".
+  property string list: "projects"
+  readonly property var lists: Model.lists(stats)
+  readonly property string shownList: lists.indexOf(list) < 0 ? "projects" : list
+  property bool more: false
+
+  function setList(next) {
+    if (lists.indexOf(next) < 0) return
+    list = next
+    // The copies and top commands of a picked project belong to the project list.
+    if (next !== "projects") selected = ""
+  }
   // Chart column under the mouse or picked with ←/→; -1 is the current one.
   property int cursor: -1
   // The mode changed while stats.py was still running: its answer is for the
@@ -164,6 +176,7 @@ Panel {
 
   // ↑/↓ walk the project rows: the copies and top commands of the picked one appear below.
   function moveProject(step) {
+    list = "projects"
     selected = Model.stepProject(stats, selected, allProjects, step)
     allCopies = false
   }
@@ -234,6 +247,7 @@ Panel {
       Qt.callLater(refresh)
     } else {
       allProjects = false
+      more = false
     }
   }
 
@@ -295,6 +309,7 @@ Panel {
           if (t === "r") root.refresh()
           else if (t >= "1" && t <= "3") root.setPeriod(Model.PERIODS[Number(t) - 1])
           else if (t === "p") root.setPeriod(Model.nextPeriod(root.period))
+          else if (t === "l") root.setList(root.lists[(root.lists.indexOf(root.shownList) + 1) % root.lists.length])
           else if (t === "m") root.allProjects = !root.allProjects
         }
 
@@ -416,12 +431,12 @@ Panel {
               Kit.InfoPair { look: skin; label: root.tr("rowReached"); value: Model.tokens(root.cfg, root.stats.total.output) }
               Kit.InfoPair { look: skin; label: root.tr("rowWithout"); value: Model.tokens(root.cfg, root.stats.total.input) }
               Kit.InfoPair { look: skin; label: root.tr("rowHook"); value: Model.rewriteShare(root.cfg, root.stats.hook) }
-              Kit.InfoPair { look: skin; label: root.tr("rowAvg"); value: root.tr("rowAvgValue", { n: root.stats.total.avgMs }) }
+              Kit.InfoPair { visible: root.more; look: skin; label: root.tr("rowAvg"); value: root.tr("rowAvgValue", { n: root.stats.total.avgMs }) }
               // rtk printed more than the raw command (git add, git fetch); like
               // `rtk gain`, those rows count as zero saved, not as a loss.
               Kit.InfoPair {
                 look: skin
-                visible: root.stats.worse > 0
+                visible: root.more && root.stats.worse > 0
                 label: root.tr("rowWorse")
                 value: Model.times(root.cfg, root.stats.worse)
                 valueColor: skin.urgentText
@@ -430,15 +445,40 @@ Panel {
               // output, so `rtk gain` leaves these rows out; so does this widget.
               Kit.InfoPair {
                 look: skin
-                visible: root.stats.oversized > 0
+                visible: root.more && root.stats.oversized > 0
                 label: root.tr("rowOversized")
                 value: Model.times(root.cfg, root.stats.oversized)
+              }
+              Kit.MoreButton {
+                look: skin
+                text: root.tr(root.more ? "less" : "details")
+                onClicked: root.more = !root.more
+              }
+            }
+
+            // ---------- One list at a time: projects, commands, what went past ----------
+            Kit.ActionRow {
+              visible: root.stats.projects.length > 0
+              width: parent.width
+
+              Repeater {
+                model: root.lists
+
+                delegate: Kit.ActionButton {
+                  required property var modelData
+                  look: skin
+                  compact: true
+                  text: root.tr("list_" + modelData)
+                  selected: root.shownList === modelData
+                  onClicked: root.setList(modelData)
+                }
               }
             }
 
             // ---------- Projects ----------
             Kit.Section {
               id: projectList
+              visible: root.shownList === "projects"
               width: parent.width
               look: skin
               caption: root.tr("sectionProjects")
@@ -515,7 +555,7 @@ Panel {
             // ---------- Top commands (selected project or everything) ----------
             Kit.Section {
               id: commandList
-              visible: root.topCommands.length > 0
+              visible: (root.shownList === "commands" || root.project !== null) && root.topCommands.length > 0
               width: parent.width
               look: skin
               caption: root.project ? root.tr("sectionTopOf", { name: Model.projectName(root.cfg, root.project) }) : root.tr("sectionTop")
@@ -541,7 +581,7 @@ Panel {
             // ---------- What rtk has no filter for ----------
             Kit.Section {
               id: pastList
-              visible: root.project === null && (root.stats.past || []).length > 0
+              visible: root.shownList === "past"
               width: parent.width
               look: skin
               caption: root.tr("sectionPast")

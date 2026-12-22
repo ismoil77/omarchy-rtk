@@ -47,6 +47,10 @@ var en = {
   copies: ["copy", "copies"],
   more: "{n} more",
   less: "Collapse",
+  details: "Details",
+  list_projects: "Projects",
+  list_commands: "Commands",
+  list_past: "Past rtk",
   noRuns: "rtk did not run in this period",
   noRunsSlot: "rtk did not run",
 
@@ -107,6 +111,10 @@ var ru = {
   copies: ["копия", "копии", "копий"],
   more: "Ещё {n}",
   less: "Свернуть",
+  details: "Подробнее",
+  list_projects: "Проекты",
+  list_commands: "Команды",
+  list_past: "Мимо rtk",
   noRuns: "За этот период rtk не запускался",
   noRunsSlot: "rtk не запускался",
 

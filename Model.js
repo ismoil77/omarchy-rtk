@@ -257,3 +257,11 @@ function slotDetail(cfg, slot) {
     commands: commands(cfg, slot.commands)
   })
 }
+
+// The lists the popup offers, one at a time. A list with nothing in it is not offered.
+function lists(stats) {
+  var out = ["projects"]
+  if ((stats.top || []).length > 0) out.push("commands")
+  if ((stats.past || []).length > 0) out.push("past")
+  return out
+}
