@@ -57,6 +57,9 @@ def make_repos(root):
     return paths
 
 
+PAST = ["python3 -m http.server", "cd app && python3 x.py", "sed -n 1,80p a.txt", "node build.js", "php artisan migrate", "jq . a.json"]
+
+
 def main(root):
     rng = random.Random(7)
     os.makedirs(root, exist_ok=True)
@@ -89,7 +92,7 @@ def main(root):
             rows.append((stats.utc(when), cmd, cmd, inp, out_tokens, inp - out_tokens, 0, rng.randint(2, 900), path))
     db.executemany("insert into commands (timestamp, original_cmd, rtk_cmd, input_tokens, output_tokens,"
                    " saved_tokens, savings_pct, exec_time_ms, project_path) values (?,?,?,?,?,?,?,?,?)", rows)
-    hooks = [(r[0], "s", "t", r[8], "cmd", rng.choice(["allow", "allow", "ask", "defer", "defer", "deny"]), None, "1.0.0")
+    hooks = [(r[0], "s", "t", r[8], rng.choice(PAST), rng.choice(["allow", "allow", "ask", "defer", "defer", "deny"]), None, "1.0.0")
              for r in rows for _ in (0, 1)]
     db.executemany("insert into hook_decisions (timestamp, session_id, tool_use_id, project_path, raw_cmd, decision,"
                    " rewritten_cmd, rtk_version) values (?,?,?,?,?,?,?,?)", hooks)

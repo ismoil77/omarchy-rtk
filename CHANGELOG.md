@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.5.0
+
+- "Went past rtk": which programs the hook left alone because rtk has no filter for them, most frequent first. Names only, no arguments.
+
 ## 3.4.10
 
 - Kit 2.8.2: the big figure no longer touches the switch beside the name.

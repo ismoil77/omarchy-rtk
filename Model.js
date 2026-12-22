@@ -39,6 +39,7 @@ function empty(period) {
     worse: 0,
     oversized: 0,
     projects: [],
+    past: [],
     top: []
   }
 }

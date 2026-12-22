@@ -29,6 +29,8 @@ floating terminal.
 - **Projects**, grouped by git repository, so worktrees and copies of one repo are a single row.
   Click a row for its copies and its own top commands; click again to go back.
 - **Top commands** by tokens saved. `git status` and `git diff` are separate rows.
+- **Went past rtk** — the programs the hook left alone because rtk has no filter for them, most
+  frequent first. Only the program's name is read out of a command, never its arguments.
 
 Keys: `Esc` close · `1` `2` `3` today / 7 days / all time · `p` next period · `←` `→` step through
 the chart · `↑` `↓` pick a project · `m` more projects · `r` refresh · `Enter` full report · `Tab` next panel.

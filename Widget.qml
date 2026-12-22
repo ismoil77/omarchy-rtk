@@ -538,6 +538,32 @@ Panel {
               }
             }
 
+            // ---------- What rtk has no filter for ----------
+            Kit.Section {
+              id: pastList
+              visible: root.project === null && (root.stats.past || []).length > 0
+              width: parent.width
+              look: skin
+              caption: root.tr("sectionPast")
+              hint: root.tr("pastHint")
+              spacing: Style.space(4)
+
+              Repeater {
+                model: root.stats.past || []
+
+                delegate: Kit.StatRow {
+                  required property var modelData
+                  width: pastList.width - pastList.padding * 2
+                  look: skin
+                  name: modelData.cmd
+                  cells: ["×" + modelData.commands]
+                  cellWidths: [root.tableWidths[0]]
+                  dimCells: [true]
+                  share: Model.fraction(modelData.commands, root.stats.hook.passed)
+                }
+              }
+            }
+
             // ---------- Actions ----------
             Kit.ActionRow {
               width: parent.width
