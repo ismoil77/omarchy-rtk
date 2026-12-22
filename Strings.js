@@ -100,9 +100,9 @@ var ru = {
   rowOversized: "Не в счёт: вывод > 30k символов",
 
   sectionProjects: "Проекты",
-  sectionCopies: "{name} — копии",
+  sectionCopies: "{name}: копии",
   sectionTop: "Топ команд",
-  sectionTopOf: "Топ команд — {name}",
+  sectionTopOf: "Топ команд: {name}",
   sectionPast: "Прошли мимо rtk",
   pastHint: "у rtk нет для них фильтра",
   projTmp: "временные папки",
