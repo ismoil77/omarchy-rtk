@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.5.2
+
+- Kit 2.9.1: hovering a button no longer makes it look pressed for a moment.
+
 ## 3.5.1
 
 - Kit 2.9.0: the square and the icon in the header are the same size in all my widgets, and the name stands level with the status.
