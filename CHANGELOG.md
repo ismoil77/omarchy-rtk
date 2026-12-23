@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.5.1
+
+- Kit 2.9.0: the square and the icon in the header are the same size in all my widgets, and the name stands level with the status.
+
 ## 3.5.0
 
 - "Went past rtk": which programs the hook left alone because rtk has no filter for them, most frequent first. Names only, no arguments.
